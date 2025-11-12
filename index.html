@@ -1,0 +1,115 @@
+<style>
+  .input { display: flow-root; width: 40em; }
+  .D, .grid { display: inline-block; }
+  .D label { display: inline-block; width: 1.5em; }
+  .D input { display: inline-block; width: 5em; }
+  .grid label { display: inline-block; padding-right: 0.3em; }
+  .grid input { display: inline-block; width: 5em; }
+  #svg { background: black; }
+  #svg path { fill: none; stroke: rgb(0, 255, 0); stroke-width: 1; }
+</style>
+<div class="input">
+  <div class="D"><label>k1</label><input value="0" step="0.001" type="number" onchange="D[0] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>k2</label><input value="0" step="0.001" type="number" onchange="D[1] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>k3</label><input value="0" step="0.001" type="number" onchange="D[4] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>k4</label><input value="0" step="0.001" type="number" onchange="D[5] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>k5</label><input value="0" step="0.001" type="number" onchange="D[6] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>k6</label><input value="0" step="0.001" type="number" onchange="D[7] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>p1</label><input value="0" step="0.001" type="number" onchange="D[2] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>p2</label><input value="0" step="0.001" type="number" onchange="D[3] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>s1</label><input value="0" step="0.001" type="number" onchange="D[8] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>s2</label><input value="0" step="0.001" type="number" onchange="D[9] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>s3</label><input value="0" step="0.001" type="number" onchange="D[10] = parseFloat(event.target.value); render()"/></div>
+  <div class="D"><label>s4</label><input value="0" step="0.001" type="number" onchange="D[11] = parseFloat(event.target.value); render()"/></div>
+  <div class="grid"><label>width</label><input value="600" min="1" type="number" onchange="w = parseFloat(event.target.value); render()"/></div>
+  <div class="grid"><label>height</label><input value="400" min="1" type="number" onchange="h = parseFloat(event.target.value); render()"/></div>
+  <div class="grid"><label>focal length</label><input value="300" type="number" onchange="fx = fy = parseFloat(event.target.value); render()"/></div>
+  <div class="grid"><label>grid size</label><input value="0.1" min="0.01" step="0.01" type="number" onchange="c = parseFloat(event.target.value); render()"/></div>
+</div>
+<svg id="svg" width="600" height="400"></svg>
+<br/>
+<a href="https://docs.opencv.org/3.4/da/d54/group__imgproc__transform.html#ga7dfb72c9cf9780a347fbe3d1c47e5d5a">ref</a>
+<script>
+  // [k1, k2, p1, p2, k3, k4, k5, k6, s1, s2, s3, s4]
+  const D = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+
+  let c = 0.1;
+  let w = 600;
+  let h = 400;
+  let fx = 300;
+  let fy = 300;
+
+  function distort(x, y) {
+    const [k1, k2, p1, p2, k3, k4, k5, k6, s1, s2, s3, s4] = D;
+    // d = (1 + k1 r^2 + k2 r^4 + k3 r^6) / (1 + k4 r^2 + k5 r^4 + k6 r^6)
+    // x' = d x + 2 p1 x y + p2 (r^2 + 2 x^2) + s1 r^2 + s2 r^4
+    // y' = d y + 2 p2 x y + p1 (r^2 + 2 y^2) + s3 r^2 + s4 r^4
+    
+    const r2 = x*x + y*y;
+    const r4 = r2*r2;
+    const r6 = r4*r2;
+    const d = (1 + k1 * r2 + k2 * r4 + k3 * r6) / (1 + k4 * r2 + k5 * r4 + k6 * r6);
+    const x_ = d*x + 2*p1*x*y + p2*(r2 + 2*x*x) + s1*r2 + s2*r4;
+    const y_ = d*y + 2*p2*x*y + p1*(r2 + 2*y*y) + s3*r2 + s4*r4;
+    
+    return [x_, y_];
+  }
+  
+  const svg = document.getElementById("svg");
+
+  function addLine(line) {
+    let d = "";
+    for (const [u, v] of line) {
+      d += `L ${u} ${v} `;
+    }
+    d = "M" + d.slice(1);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    svg.appendChild(path);
+  }
+
+  function render() {
+    if (c <= 0) return;
+    const cx = w / 2;
+    const cy = h / 2;
+    const i_min = Math.floor(-cx / fx / c);
+    const j_min = Math.floor(-cy / fy / c);
+    const i_max = Math.ceil(((w - cx) / fx) / c);
+    const j_max = Math.ceil(((h - cy) / fy) / c);
+    const i_count = i_max - i_min + 1;
+    const j_count = j_max - j_min + 1;
+
+    const grid_points = [];
+    for (let i = i_min; i <= i_max; i++) {
+      for (let j = j_min; j <= j_max; j++) {
+        const [x, y] = distort(i * c, j * c);
+        grid_points.push(x * fx + cx, y * fy + cy);
+      }
+    }
+
+    svg.innerHTML = "";
+    svg.setAttribute("width", w);
+    svg.setAttribute("height", h);
+
+    for (let i = 0; i < i_count; i++) {
+      const vline = [];
+      for (let j = 0; j < j_count; j++) {
+        const u = grid_points[2 * j_count * i + 2 * j + 0];
+        const v = grid_points[2 * j_count * i + 2 * j + 1];
+        vline.push([u, v]);
+      }
+      addLine(vline);
+    }
+    for (let j = 0; j < j_count; j++) {
+      const hline = [];
+      for (let i = 0; i < i_count; i++) {
+        const u = grid_points[2 * j_count * i + 2 * j + 0];
+        const v = grid_points[2 * j_count * i + 2 * j + 1];
+        hline.push([u, v]);
+      }
+      addLine(hline);
+    }
+  }
+
+  render();
+</script>
