@@ -6,7 +6,8 @@
   .grid label { display: inline-block; padding-right: 0.3em; }
   .grid input { display: inline-block; width: 5em; }
   #svg { background: black; }
-  #svg path { fill: none; stroke: rgb(0, 255, 0); stroke-width: 1; }
+  #svg path.original { fill: none; stroke: rgb(0, 0, 255); stroke-width: 1; }
+  #svg path.distorted { fill: none; stroke: rgb(255, 0, 0); stroke-width: 1; }
 </style>
 <div class="input">
   <div class="D"><label>k1</label><input value="0" step="0.001" type="number" onchange="D[0] = parseFloat(event.target.value); render()"/></div>
@@ -25,6 +26,7 @@
   <div class="grid"><label>height</label><input value="400" min="1" type="number" onchange="h = parseFloat(event.target.value); render()"/></div>
   <div class="grid"><label>focal length</label><input value="300" type="number" onchange="fx = fy = parseFloat(event.target.value); render()"/></div>
   <div class="grid"><label>grid size</label><input value="0.1" min="0.01" step="0.01" type="number" onchange="c = parseFloat(event.target.value); render()"/></div>
+  <div class="grid"><label>amplify</label><input value="1.0" min="1.0" step="0.1" type="number" onchange="m = parseFloat(event.target.value); render()"/></div>
 </div>
 <svg id="svg" width="600" height="400"></svg>
 <br/>
@@ -34,6 +36,7 @@
   const D = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
   let c = 0.1;
+  let m = 1.0;
   let w = 600;
   let h = 400;
   let fx = 300;
@@ -52,18 +55,19 @@
     const x_ = d*x + 2*p1*x*y + p2*(r2 + 2*x*x) + s1*r2 + s2*r4;
     const y_ = d*y + 2*p2*x*y + p1*(r2 + 2*y*y) + s3*r2 + s4*r4;
     
-    return [x_, y_];
+    return [(x_ - x) * m + x, (y_ - y) * m + y];
   }
   
   const svg = document.getElementById("svg");
 
-  function addLine(line) {
+  function addLine(line, distorted=false) {
     let d = "";
     for (const [u, v] of line) {
       d += `L ${u} ${v} `;
     }
     d = "M" + d.slice(1);
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("class", distorted ? "distorted" : "original");
     path.setAttribute("d", d);
     svg.appendChild(path);
   }
@@ -91,6 +95,19 @@
     svg.setAttribute("width", w);
     svg.setAttribute("height", h);
 
+    for (let i = i_min; i <= i_max; i++) {
+      addLine([
+        [i * c * fx + cx, j_min * c * fy + cy],
+        [i * c * fx + cx, j_max * c * fy + cy],
+      ], false);
+    }
+    for (let j = j_min; j <= j_max; j++) {
+      addLine([
+        [i_min * c * fx + cx, j * c * fy + cy],
+        [i_max * c * fx + cx, j * c * fy + cy],
+      ], false);
+    }
+
     for (let i = 0; i < i_count; i++) {
       const vline = [];
       for (let j = 0; j < j_count; j++) {
@@ -98,7 +115,7 @@
         const v = grid_points[2 * j_count * i + 2 * j + 1];
         vline.push([u, v]);
       }
-      addLine(vline);
+      addLine(vline, true);
     }
     for (let j = 0; j < j_count; j++) {
       const hline = [];
@@ -107,7 +124,7 @@
         const v = grid_points[2 * j_count * i + 2 * j + 1];
         hline.push([u, v]);
       }
-      addLine(hline);
+      addLine(hline, true);
     }
   }
 
